@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -221,8 +221,8 @@ function RecentActivityCard({ activities, loading }: { activities: Activity[]; l
 
 function ClosingSoonCard({ deals, loading }: { deals: Deal[]; loading: boolean }) {
   const navigate = useNavigate();
+  const [now] = useState(() => Date.now());
   const closing = useMemo(() => {
-    const now = Date.now();
     const limit = now + 30 * 24 * 60 * 60 * 1000;
     return deals
       .filter((d) => {
@@ -272,7 +272,7 @@ function ClosingSoonCard({ deals, loading }: { deals: Deal[]; loading: boolean }
             {closing.map((d) => {
               const sm = STAGE_BY_KEY[d.stage as DealStage];
               const daysLeft = Math.round(
-                (new Date(d.closeDate!).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+                (new Date(d.closeDate!).getTime() - now) / (1000 * 60 * 60 * 24)
               );
               return (
                 <li key={d.id} className="flex items-start justify-between gap-3">

@@ -51,7 +51,8 @@ class AiServiceTest {
         when(memory.recent(1L)).thenReturn(List.of());
         when(claude.complete(any(), anyList(), anyInt())).thenReturn("SELECT id FROM contacts");
         when(sqlGuard.validate("SELECT id FROM contacts")).thenReturn("SELECT id FROM contacts");
-        when(jdbc.queryForList("SELECT id FROM contacts"))
+        when(sqlGuard.scope("SELECT id FROM contacts", 1L, true)).thenReturn("SCOPED");
+        when(jdbc.queryForList("SCOPED"))
                 .thenReturn(List.of(Map.of("id", 1), Map.of("id", 2)));
 
         AiQueryResponse r = aiService.nlQuery("show contacts");

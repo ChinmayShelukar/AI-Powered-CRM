@@ -111,13 +111,14 @@ public class AiService {
         }
 
         List<Map<String, Object>> rows;
+        boolean ownRowsOnly = user.getRole() == com.cortexcrm.entity.Role.SALES_REP;
         try {
-            rows = jdbc.queryForList(sql);
+            rows = runScoped(sql, userId, ownRowsOnly);
         } catch (Exception firstError) {
             log.warn("SQL execution failed (attempt 1), retrying: {}", firstError.getMessage());
-            sql = retryWithError(systemPrompt, history, sql, firstError.getMessage());
             try {
-                rows = jdbc.queryForList(sql);
+                sql = retryWithError(systemPrompt, history, sql, firstError.getMessage());
+                rows = runScoped(sql, userId, ownRowsOnly);
             } catch (Exception secondError) {
                 log.error("SQL execution failed after retry: {}", secondError.getMessage());
                 String fallbackText = "I had trouble running that query. Could you rephrase it? For example: \"Show my deals closing this month\" or \"How many contacts do I have?\"";
@@ -129,6 +130,13 @@ public class AiService {
         memory.append(userId, Message.assistant(sql));
 
         return new AiQueryResponse(question, sql, rows, rows.size(), null);
+    }
+
+    /** Runs guard-validated SQL inside the read-only transaction, row-scoped and time-boxed. */
+    private List<Map<String, Object>> runScoped(String sql, long userId, boolean ownRowsOnly) {
+        if (sql.startsWith(CHAT_PREFIX)) throw new IllegalStateException("model replied with chat on retry");
+        jdbc.execute("SET LOCAL statement_timeout = '5s'");
+        return jdbc.queryForList(sqlGuard.scope(sql, userId, ownRowsOnly));
     }
 
     private String generateAndValidate(String systemPrompt, List<Message> history) {

@@ -1,71 +1,78 @@
 # Deploying CortexCRM live — 100% free
 
-Fully-free stack, no credit card (Claude AI is optional; app runs without it):
+Live: frontend https://ai-powered-crm-blond.vercel.app · backend https://cortex-backend-3mok.onrender.com
 
-| Layer | Service | Free tier |
-|-------|---------|-----------|
-| Database | **Neon** Postgres | free, always-on |
-| Cache/AI memory | **Upstash** Redis | 10k commands/day free |
-| Backend | **Render** Web Service (Docker) | free (sleeps when idle) |
-| Frontend | **Vercel** static | free |
-| AI (optional) | Anthropic Claude | pay-as-you-go; omit to use deterministic fallbacks |
+| Layer | Service | Free tier (checked 2026-12) |
+|-------|---------|-----------------------------|
+| Database | **Neon** Postgres | free plan, storage + compute-hour caps; scales to zero when idle |
+| Cache / AI memory + rate limit | **Upstash** Redis | 500K commands/month, 250 MB, 1 DB |
+| Backend | **Render** Web Service (Docker) | 750 instance-hours/month, sleeps after 15 min idle (~1–2 min cold start) |
+| Frontend | **Vercel** static | Hobby plan |
+| AI | **Groq** (OpenAI-compatible) | free key; `openai/gpt-oss-120b` ≈ 10 req/min, ~100 req/day |
 
-Repo: `github.com/ChinmayShelukar/AI-Powered-CRM-Platform` (or your CortexCRM repo). Render + Vercel deploy from GitHub.
+Render + Vercel auto-deploy from `main` on GitHub.
+
+> Redis is **required for AI** (rate limiter + chat memory). Without it, core CRM + analytics still work
+> and AI endpoints return `503`. Without `CLAUDE_API_KEY` AI endpoints also return `503`.
 
 ---
 
 ## 1. Database — Neon
-1. neon.tech → sign up (GitHub login) → **Create project**.
-2. Copy the connection string, e.g.
-   `postgresql://<user>:<pass>@<host>.neon.tech/<db>?sslmode=require`
-3. Convert to JDBC for Spring:
-   `jdbc:postgresql://<host>.neon.tech/<db>?sslmode=require&user=<user>&password=<pass>`
-   (Flyway auto-creates all tables on first backend boot — no manual SQL, no pgvector needed.)
+1. neon.tech → sign up → **Create project**.
+2. Copy the connection string `postgresql://<user>:<pass>@<host>.neon.tech/<db>?sslmode=require`.
+3. On Render set it as JDBC: `jdbc:postgresql://<host>.neon.tech/<db>?sslmode=require` plus `DB_USER` / `DB_PASSWORD`.
+   Flyway creates all tables and demo data (V9) on first boot.
 
 ## 2. Redis — Upstash
-1. upstash.com → sign up → **Create Database** (Redis, pick nearest region).
-2. Copy: host, port, password (TLS enabled).
-3. You'll set `SPRING_DATA_REDIS_*` on the backend (step 3). *Optional:* skip Redis entirely —
-   core CRM + all analytics work; only the Claude chat + rate-limiter need it.
+1. console.upstash.com → **Create Database** (Redis, region near your Render region).
+2. From the database page copy **Endpoint** (host), **Port**, **Password**. TLS is on.
 
-## 3. Backend — Render
-1. render.com → **New → Web Service** → connect the GitHub repo.
-2. Root directory: `cortex-backend` · Runtime: **Docker** (uses `cortex-backend/Dockerfile`).
-3. Instance type: **Free**.
-4. Environment variables:
+## 3. AI key — Groq
+1. console.groq.com/keys → **Create API Key**. Paste it straight into Render (step 4) — never into chat or git.
+
+## 4. Backend — Render
+1. render.com → **New → Web Service** → connect the repo. Root directory `cortex-backend`, Runtime **Docker**, Instance **Free**.
+2. Environment variables:
    ```
-   SPRING_DATASOURCE_URL = jdbc:postgresql://<host>.neon.tech/<db>?sslmode=require
-   DB_USER               = <neon user>
-   DB_PASSWORD           = <neon password>
-   JWT_SECRET            = <run: openssl rand -hex 32>   (>= 64 hex chars)
-   SPRING_DATA_REDIS_HOST     = <upstash host>
-   SPRING_DATA_REDIS_PORT     = <upstash port>
-   SPRING_DATA_REDIS_PASSWORD = <upstash password>
+   SPRING_DATASOURCE_URL         = jdbc:postgresql://<host>.neon.tech/<db>?sslmode=require
+   DB_USER                       = <neon user>
+   DB_PASSWORD                   = <neon password>
+   JWT_SECRET                    = <openssl rand -hex 32>
+   APP_CORS_ALLOWED_ORIGINS      = https://<your-app>.vercel.app
+   SPRING_DATA_REDIS_HOST        = <upstash endpoint>
+   SPRING_DATA_REDIS_PORT        = <upstash port>
+   SPRING_DATA_REDIS_PASSWORD    = <upstash password>
    SPRING_DATA_REDIS_SSL_ENABLED = true
-   CLAUDE_API_KEY        = <optional; omit for deterministic fallbacks>
-   APP_CORS_ALLOWED_ORIGINS = https://<your-vercel-app>.vercel.app
+   CLAUDE_API_KEY                = <groq key>
+   CLAUDE_API_PROVIDER           = openai
+   CLAUDE_API_BASE_URL           = https://api.groq.com/openai
+   CLAUDE_API_MODEL              = openai/gpt-oss-120b
+   CLAUDE_API_REASONING_EFFORT   = low
    ```
-   (Render injects `PORT`; the Dockerfile binds it automatically.)
-5. Deploy. Watch logs for `Successfully applied N migrations` + `Started CortexBackendApplication`.
-6. Note the URL: `https://<service>.onrender.com`. Test: `curl .../api/auth/register -X POST -H 'Content-Type: application/json' -d '{"name":"A","email":"a@x.com","password":"password1"}'` → JWT.
+   Anthropic instead (paid): set only `CLAUDE_API_KEY`; defaults are provider `anthropic`, model `claude-haiku-5-5`.
+3. Deploy. Logs should show `Successfully ... migrations` and `Started CortexBackendApplication`.
 
-## 4. Frontend — Vercel
-1. vercel.com → **Add New → Project** → import the repo.
-2. Root directory: `cortex-frontend` · Framework preset: **Vite**.
-3. Build: `pnpm build` (or `npm run build`) · Output: `dist`.
-4. Environment variable:
-   ```
-   VITE_API_URL = https://<service>.onrender.com
-   ```
-5. Deploy → note `https://<app>.vercel.app`.
+## 5. Frontend — Vercel
+1. vercel.com → **Add New → Project** → import repo. Root `cortex-frontend`, preset **Vite**, output `dist`.
+2. Env: `VITE_API_URL = https://<service>.onrender.com` (build-time — redeploy after changing).
 
-## 5. Wire CORS + done
-1. Back in Render, set `APP_CORS_ALLOWED_ORIGINS` to the real Vercel URL → redeploy.
-2. Open the Vercel URL, register, log in. Dashboard shows the Daily Briefing, RFM, churn radar,
-   deal health, leaderboard — all free (no Claude key needed).
+## 6. Smoke test
+Open the Vercel URL → **Create an account** → add a contact → **AI Assistant** → "How many contacts do I have?".
 
-## Notes
-- **Render free cold start**: first request after ~15 min idle takes 30–60s. Fine for a demo/portfolio.
-- **AI enhancements**: set `CLAUDE_API_KEY` to turn on the NL-to-SQL chat, LLM-graded
-  sentiment/intent, and the LLM team narrative. Without it these degrade to deterministic logic.
-- **Alternative host**: Koyeb free (Docker) if Render's cold starts bother you — same env vars.
+## GitHub Actions (scheduled workflows)
+Settings → Secrets and variables → Actions:
+- **Variables**: `PRODUCTION_URL` (Vercel URL), `PRODUCTION_API_URL` (Render URL)
+- **Secrets**: `SYNTHETIC_EMAIL`, `SYNTHETIC_PASSWORD` (a real account on the live site); optional `SLACK_MONITORING_WEBHOOK`, `SEMGREP_APP_TOKEN`
+
+Without the variables the synthetic probe fails with `Invalid URL`.
+**Cost note:** the probe runs every 5 min, which keeps Render and Neon awake 24/7 (~744 of Render's 750 free hours,
+and continuous Neon compute). Lower the cron in `.github/workflows/synthetic-monitoring.yml` (e.g. hourly) if you
+want the free tiers to last.
+
+## Known limits
+- Render free sleeps after 15 min idle; first request takes ~1–2 min.
+- Groq free quota is small (~100 AI requests/day on gpt-oss-120b); the app also caps each user at 10 AI requests/min.
+  Over quota → `429` "AI provider rate limit reached".
+- Upstash 500K commands/month; each AI question uses a handful of Redis commands.
+- SSE notifications are in-memory → single instance only.
+- Demo seed dates are relative to the first migration run, so demo data ages over time.

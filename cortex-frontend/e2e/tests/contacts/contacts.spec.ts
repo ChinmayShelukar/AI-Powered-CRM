@@ -32,17 +32,17 @@ test.describe("Contacts", () => {
     await contacts.goto();
 
     await contacts.search("zzz_no_match_xyz");
-    // Either 0 rows or empty state message
-    const rowCount = await contacts.rows.count();
-    expect(rowCount).toBe(0);
+    // Table renders a single "No matches" placeholder row
+    await expect(page.getByText("No matches")).toBeVisible();
   });
 
   test("status filter works", async ({ page }) => {
     const contacts = new ContactsPage(page);
     await contacts.goto();
 
-    // Use the status select
-    await page.getByRole("combobox").selectOption("CUSTOMER");
+    // Radix Select: open the combobox, pick an option
+    await page.getByRole("combobox").click();
+    await page.getByRole("option", { name: /customer/i }).click();
     // Page should not crash
     await expect(contacts.table).toBeVisible();
   });

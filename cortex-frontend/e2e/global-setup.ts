@@ -8,6 +8,7 @@ setup("authenticate as admin", async ({ page }) => {
   await page.getByLabel("Email").fill(ADMIN_EMAIL);
   await page.getByLabel("Password").fill(ADMIN_PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page).toHaveURL(/\//);
+  // /\// would match /login itself and save state before the token arrives.
+  await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
   await page.context().storageState({ path: ".auth/user.json" });
 });

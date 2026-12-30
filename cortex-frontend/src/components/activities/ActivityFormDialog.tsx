@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -78,7 +78,16 @@ export function ActivityFormDialog({
     enabled: open,
   });
 
-  useEffect(() => {
+  // Reset form whenever the dialog opens or its inputs change (render-time sync, no effect).
+  const syncKey = { open, activity, defaultContactId, defaultDealId };
+  const [synced, setSynced] = useState<Partial<typeof syncKey>>({ open: false });
+  if (
+    synced.open !== open ||
+    synced.activity !== activity ||
+    synced.defaultContactId !== defaultContactId ||
+    synced.defaultDealId !== defaultDealId
+  ) {
+    setSynced(syncKey);
     if (open) {
       if (activity) {
         setType(activity.type);
@@ -94,7 +103,7 @@ export function ActivityFormDialog({
         setNotes("");
       }
     }
-  }, [open, activity, defaultContactId, defaultDealId]);
+  }
 
   const mutation = useMutation({
     mutationFn: (req: ActivityRequest) =>

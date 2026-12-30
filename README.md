@@ -12,7 +12,9 @@ A full-stack AI-powered CRM application. Contacts, deals, activities, and a real
 
 **Database** — PostgreSQL 16 · Redis 7
 
-**AI** — Anthropic Claude API (`claude-haiku-4-5-20251001`) — NL-to-SQL, contact summaries, email drafts
+**AI** — any OpenAI-compatible LLM (live demo: Groq `openai/gpt-oss-120b`, free) or Anthropic Claude (`claude-haiku-5-5`) — NL-to-SQL, contact summaries, email drafts
+
+**Live demo** — https://ai-powered-crm-blond.vercel.app (click **Create an account**, or use a demo account below). Backend sleeps when idle; first load can take ~1–2 min. Deploy guide: [DEPLOY.md](DEPLOY.md).
 
 ---
 
@@ -62,11 +64,13 @@ cd cortex-backend
 SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 ```
 
-The `local` profile loads `application-local.yml` (gitignored). Copy `.env.example` and fill in your secrets, then set them as environment variables before first run.
+The `local` profile loads `application-local.yml` (gitignored) if present. Minimum: export `JWT_SECRET` (`openssl rand -hex 32`). For AI, put the `CLAUDE_API_*` variables from [DEPLOY.md](DEPLOY.md) in `cortex-backend/.env.local` (gitignored) and load them with `set -a; . ./.env.local; set +a` before starting.
 
-Flyway runs all 6 database migrations automatically on first boot. The server starts on **http://localhost:8080**.
+Flyway runs all 9 database migrations automatically on first boot (V9 seeds demo data). The server starts on **http://localhost:8080**.
 
-`CLAUDE_API_KEY` is only required for AI features. The app starts and runs without it; AI endpoints return a `503` when the key is absent.
+AI needs both an API key and Redis. Without either, the rest of the app works and AI endpoints return `503`.
+
+> If your shell exports `VITE_API_URL` for another project, unset it before `pnpm dev` — Vite reads shell env.
 
 ### 3. Start the frontend
 
@@ -78,16 +82,14 @@ npm run dev
 
 Opens on **http://localhost:5173**.
 
-### 4. Seed demo data (optional)
+### 4. Seed demo data
 
-```powershell
-# From cortex-frontend/scripts/ (PowerShell)
-.\seed-demo.ps1
-```
+Demo data (4 users, 8 contacts, deals, activities) is seeded automatically by migration `V9__seed_demo_data.sql`.
+`cortex-frontend/scripts/seed-demo.ps1` (PowerShell) adds more via the API if wanted.
 
-Seeds 8 contacts, 24 deals across all stages, and 12 activities including 6 months of WON revenue history for the dashboard chart.
+### Accounts
 
-### Demo accounts
+Anyone can sign up from the login page (**Create an account**) — new accounts are `SALES_REP` and see only their own records.
 
 | Email | Password | Role |
 |---|---|---|
@@ -133,7 +135,7 @@ com.cortexcrm
 - **Flyway migrations** — schema is version-controlled; `ddl-auto: validate` keeps Hibernate from touching the schema
 - **AuditLog written via JdbcTemplate**, not JPA — avoids flush-during-flush errors inside `@EntityListeners`
 - **AI memory in Redis** — per-user conversation thread capped at 10 messages, 1h TTL; gives Claude context for follow-up questions
-- **SqlGuard** — strips string literals before checking for forbidden keywords; SELECT-only, no semicolons, no DDL/DML
+- **SqlGuard + scoping** — SELECT-only, single statement, whitelisted tables, blocks `password_hash` / `pg_*` / catalog / SQL-string functions; AI SQL then runs inside a read-only transaction with a 5 s timeout, wrapped in CTEs that hide `password_hash` and limit sales reps to their own rows
 
 ---
 
@@ -141,8 +143,11 @@ com.cortexcrm
 
 | Variable | Service | Required | Notes |
 |---|---|---|---|
-| `CLAUDE_API_KEY` | Backend | For AI features | App runs without it; AI endpoints return 503 |
-| `JWT_SECRET` | Backend | Production | Dev default is in `application.yml`; override in prod |
+| `JWT_SECRET` | Backend | Yes | No default; `openssl rand -hex 32` |
+| `CLAUDE_API_KEY` | Backend | For AI features | Groq or Anthropic key; AI endpoints return 503 without it |
+| `CLAUDE_API_PROVIDER` / `_BASE_URL` / `_MODEL` / `_REASONING_EFFORT` | Backend | For Groq | See [DEPLOY.md](DEPLOY.md); defaults target Anthropic |
+| `SPRING_DATA_REDIS_*` | Backend | For AI features | Upstash in prod |
+| `APP_CORS_ALLOWED_ORIGINS` | Backend | Production | Frontend origin(s), comma-separated |
 | `VITE_API_URL` | Frontend | No | Defaults to `http://localhost:8080` |
 
 ---

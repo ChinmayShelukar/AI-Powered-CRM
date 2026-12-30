@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -44,7 +44,10 @@ export function ContactFormDialog({ open, onOpenChange, contact }: Props) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<ContactRequest>(empty);
 
-  useEffect(() => {
+  // Reset form whenever the dialog opens or the target changes (render-time sync, no effect).
+  const [synced, setSynced] = useState<{ open: boolean; contact?: Props["contact"] }>({ open: false });
+  if (synced.open !== open || synced.contact !== contact) {
+    setSynced({ open, contact });
     if (open) {
       setForm(
         contact
@@ -58,7 +61,7 @@ export function ContactFormDialog({ open, onOpenChange, contact }: Props) {
           : empty
       );
     }
-  }, [open, contact]);
+  }
 
   const mutation = useMutation({
     mutationFn: (req: ContactRequest) =>

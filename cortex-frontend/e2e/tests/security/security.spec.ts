@@ -1,5 +1,4 @@
 import { test, expect } from "@playwright/test";
-import { LoginPage } from "../../pages/login.page";
 
 /**
  * OWASP Top 10 (2025) security tests for CortexCRM.
@@ -93,7 +92,7 @@ test.describe("A05: Injection", () => {
     await page.getByLabel("Email").fill("admin@cortex.com");
     await page.getByLabel("Password").fill("password123");
     await page.getByRole("button", { name: "Sign in" }).click();
-    await page.waitForURL(/\//);
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 30_000 });
 
     // Navigate to contacts and search with XSS payload
     await page.goto(`${BASE}/contacts`);
@@ -151,7 +150,8 @@ test.describe("A07: Authentication Failures", () => {
 test.describe("A10: Mishandling of Exceptional Conditions", () => {
   test("non-existent endpoint returns 404 without leaking internals", async ({ request }) => {
     const res = await request.get(`${API}/api/nonexistent`);
-    expect(res.status()).toBe(404);
+    // Unauthenticated: Spring Security answers 401 before routing (no endpoint enumeration).
+    expect([401, 404]).toContain(res.status());
     const body = await res.text();
     expect(body).not.toMatch(/Whitelabel Error Page|at com\.cortexcrm/);
   });

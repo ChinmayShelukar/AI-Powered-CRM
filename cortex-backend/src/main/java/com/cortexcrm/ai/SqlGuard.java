@@ -34,6 +34,16 @@ public class SqlGuard {
             Pattern.CASE_INSENSITIVE
     );
 
+    // EXTRACT(YEAR FROM col) is not a table reference.
+    private static final Pattern EXTRACT_FROM = Pattern.compile(
+            "EXTRACT\\s*\\(\\s*\\w+\\s+FROM", Pattern.CASE_INSENSITIVE);
+
+    // Secrets, system catalogs, and functions that can run SQL strings or read server state.
+    private static final Pattern FORBIDDEN_IDENT = Pattern.compile(
+            "\\b(password_hash|pg_\\w+|information_schema|current_setting|set_config"
+                    + "|dblink\\w*|lo_\\w+|\\w*_to_xml\\w*|xmlparse|xpath\\w*)\\b",
+            Pattern.CASE_INSENSITIVE);
+
     public String validate(String sql) {
         if (sql == null || sql.isBlank()) {
             throw new ResponseStatusException(BAD_REQUEST, "Empty SQL");
@@ -67,9 +77,14 @@ public class SqlGuard {
             }
         }
 
+        Matcher bad = FORBIDDEN_IDENT.matcher(strippedUpper);
+        if (bad.find()) {
+            throw new ResponseStatusException(BAD_REQUEST, "Forbidden identifier: " + bad.group(1).toLowerCase());
+        }
+
         // Whitelist every table referenced after FROM / JOIN — catches CTEs, subqueries,
         // and schema-qualified references like information_schema.tables or pg_catalog.pg_user.
-        Matcher m = TABLE_REF.matcher(cleaned);
+        Matcher m = TABLE_REF.matcher(EXTRACT_FROM.matcher(cleaned).replaceAll("EXTRACT("));
         while (m.find()) {
             String ref = m.group(1).toLowerCase();
             if (ref.contains(".")) {
@@ -83,5 +98,27 @@ public class SqlGuard {
         }
 
         return cleaned;
+    }
+
+    /**
+     * Wraps validated SQL so table names resolve to safe CTEs instead of the real tables:
+     * users never exposes password_hash, and (for SALES_REP) every table is limited to the
+     * caller's own rows — the same row-level rule the REST services enforce.
+     * CTE names shadow the real tables inside the subquery; validate() already rejects
+     * schema-qualified refs, so the AI SQL cannot reach public.* directly.
+     */
+    public String scope(String validatedSql, long userId, boolean ownRowsOnly) {
+        String users = "SELECT id, name, email, role, created_at, updated_at FROM public.users";
+        String contacts = "SELECT * FROM public.contacts";
+        String deals = "SELECT * FROM public.deals";
+        String activities = "SELECT * FROM public.activities";
+        if (ownRowsOnly) {
+            users += " WHERE id = " + userId;
+            contacts += " WHERE assigned_to = " + userId;
+            deals += " WHERE assigned_to = " + userId;
+            activities += " WHERE created_by = " + userId;
+        }
+        return "WITH users AS (" + users + "), contacts AS (" + contacts + "), deals AS (" + deals
+                + "), activities AS (" + activities + ")\nSELECT * FROM (\n" + validatedSql + "\n) AS ai_q";
     }
 }

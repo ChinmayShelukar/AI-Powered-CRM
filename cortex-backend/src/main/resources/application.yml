@@ -58,9 +58,14 @@ app:
 
 claude:
   api:
+    # provider: anthropic (Messages API) | openai (OpenAI-compatible, e.g. Groq free tier)
+    # Groq: CLAUDE_API_PROVIDER=openai CLAUDE_API_BASE_URL=https://api.groq.com/openai
+    #       CLAUDE_API_MODEL=openai/gpt-oss-120b CLAUDE_API_REASONING_EFFORT=low
     key: ${CLAUDE_API_KEY:}
-    model: claude-haiku-4-5-20251001
-    base-url: https://api.anthropic.com
+    provider: ${CLAUDE_API_PROVIDER:anthropic}
+    model: ${CLAUDE_API_MODEL:claude-haiku-5-5}
+    base-url: ${CLAUDE_API_BASE_URL:https://api.anthropic.com}
+    reasoning-effort: ${CLAUDE_API_REASONING_EFFORT:}
 
 logging:
   level:

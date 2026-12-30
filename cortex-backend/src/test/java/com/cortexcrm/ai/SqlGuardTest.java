@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Security-critical: SqlGuard must allow only single read-only SELECTs on whitelisted tables. */
 class SqlGuardTest {
@@ -74,5 +76,34 @@ class SqlGuardTest {
     @Test
     void rejectsEmpty() {
         assertThrows(ResponseStatusException.class, () -> guard.validate("  "));
+    }
+
+    @Test
+    void rejectsSecretsCatalogsAndSqlStringFunctions() {
+        for (String sql : new String[]{
+                "SELECT email, password_hash FROM users",
+                "SELECT pg_sleep(60)",
+                "SELECT pg_read_file('/etc/passwd')",
+                "SELECT current_setting('server_version')",
+                "SELECT query_to_xml('select * from audit_logs', true, true, '')",
+                "SELECT table_name FROM information_schema.tables"}) {
+            assertThrows(ResponseStatusException.class, () -> guard.validate(sql), sql);
+        }
+    }
+
+    @Test
+    void allowsExtractFromColumn() {
+        String sql = "SELECT EXTRACT(YEAR FROM close_date) AS y, SUM(value) FROM deals GROUP BY 1";
+        assertEquals(sql, guard.validate(sql));
+    }
+
+    @Test
+    void scopeShadowsTablesAndHidesPasswordHash() {
+        String wrapped = guard.scope("SELECT * FROM users", 7L, true);
+        assertTrue(wrapped.startsWith("WITH users AS (SELECT id, name, email, role, created_at, updated_at FROM public.users WHERE id = 7)"));
+        assertTrue(wrapped.contains("contacts AS (SELECT * FROM public.contacts WHERE assigned_to = 7)"));
+        assertTrue(wrapped.contains("activities AS (SELECT * FROM public.activities WHERE created_by = 7)"));
+        assertTrue(wrapped.endsWith("SELECT * FROM users\n) AS ai_q"));
+        assertFalse(guard.scope("SELECT 1", 7L, false).contains("WHERE"));
     }
 }
