@@ -232,7 +232,7 @@ function ClosingSoonCard({ deals, loading }: { deals: Deal[]; loading: boolean }
       })
       .sort((a, b) => new Date(a.closeDate!).getTime() - new Date(b.closeDate!).getTime())
       .slice(0, 4);
-  }, [deals]);
+  }, [deals, now]);
 
   return (
     <Card className="h-full flex flex-col border-border/70 shadow-sm">
@@ -622,27 +622,26 @@ export default function Dashboard() {
   const loading  = contacts.isLoading || deals.isLoading || activities.isLoading;
   const hasError = contacts.isError   || deals.isError   || activities.isError;
 
-  const dealsData      = deals.data      ?? [];
-  const contactsData   = contacts.data   ?? [];
-  const activitiesData = activities.data ?? [];
+  const dealsData      = useMemo(() => deals.data      ?? [], [deals.data]);
+  const contactsData   = useMemo(() => contacts.data   ?? [], [contacts.data]);
+  const activitiesData = useMemo(() => activities.data ?? [], [activities.data]);
 
-  const now = new Date();
+  const [now] = useState(() => new Date());
 
   const newThisMonth = useMemo(() => contactsData.filter((c) => {
     const d = new Date(c.createdAt);
     return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
-  }).length, [contactsData]);
+  }).length, [contactsData, now]);
 
   const openDeals     = useMemo(() => dealsData.filter((d) => OPEN_STAGES.includes(d.stage)), [dealsData]);
   const pipelineValue = useMemo(() => openDeals.reduce((s, d) => s + Number(d.value || 0), 0), [openDeals]);
   const wonDeals      = useMemo(() => dealsData.filter((d) => d.stage === "WON"), [dealsData]);
   const wonRevenue    = useMemo(() => wonDeals.reduce((s, d) => s + Number(d.value || 0), 0), [wonDeals]);
 
-  const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-  const thisWeekCount = useMemo(
-    () => activitiesData.filter((a) => new Date(a.activityDate) >= oneWeekAgo).length,
-    [activitiesData]
-  );
+  const thisWeekCount = useMemo(() => {
+    const oneWeekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return activitiesData.filter((a) => new Date(a.activityDate) >= oneWeekAgo).length;
+  }, [activitiesData, now]);
 
   const firstName = name?.split(" ")[0] ?? "there";
 
