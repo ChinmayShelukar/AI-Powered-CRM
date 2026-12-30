@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -52,7 +52,10 @@ export function DealFormDialog({ open, onOpenChange, deal }: Props) {
     enabled: open,
   });
 
-  useEffect(() => {
+  // Reset form whenever the dialog opens or the target changes (render-time sync, no effect).
+  const [synced, setSynced] = useState<{ open: boolean; deal?: Props["deal"] }>({ open: false });
+  if (synced.open !== open || synced.deal !== deal) {
+    setSynced({ open, deal });
     if (open) {
       setForm(
         deal
@@ -66,7 +69,7 @@ export function DealFormDialog({ open, onOpenChange, deal }: Props) {
           : empty
       );
     }
-  }, [open, deal]);
+  }
 
   const mutation = useMutation({
     mutationFn: (req: DealRequest) =>

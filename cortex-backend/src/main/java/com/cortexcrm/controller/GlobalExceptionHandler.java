@@ -4,8 +4,10 @@ import com.cortexcrm.dto.response.ErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -56,8 +58,28 @@ public class GlobalExceptionHandler {
                 .body(ErrorResponse.of(400, ex.getMessage() != null ? ex.getMessage() : "Bad request", req.getRequestURI()));
     }
 
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest req) {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(400, "Malformed request body", req.getRequestURI()));
+    }
+
+    @ExceptionHandler(DataAccessResourceFailureException.class)
+    public ResponseEntity<ErrorResponse> handleBackendDown(DataAccessResourceFailureException ex, HttpServletRequest req) {
+        log.error("Backing service unavailable at {}: {}", req.getRequestURI(), ex.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponse.of(503, "A backing service is temporarily unavailable", req.getRequestURI()));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleAny(Exception ex, HttpServletRequest req) {
+        // Spring MVC exceptions (404 no handler, 405 method, 415 media type, ...) carry their own status.
+        if (ex instanceof org.springframework.web.ErrorResponse er) {
+            int code = er.getStatusCode().value();
+            HttpStatus status = HttpStatus.resolve(code);
+            return ResponseEntity.status(code).body(ErrorResponse.of(code,
+                    status != null ? status.getReasonPhrase() : "Error", req.getRequestURI()));
+        }
         log.error("Unhandled exception at {}", req.getRequestURI(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(500, "Internal server error", req.getRequestURI()));

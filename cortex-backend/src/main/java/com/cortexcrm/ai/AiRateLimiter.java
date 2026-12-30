@@ -16,8 +16,10 @@ public class AiRateLimiter {
     private static final Duration WINDOW = Duration.ofMinutes(1);
 
     private final StringRedisTemplate redis;
+    private final ClaudeClient llm;
 
     public void check(Long userId) {
+        llm.requireConfigured(); // 503 before touching Redis when AI is off
         String key = "ai:rate:" + userId;
         Long count = redis.opsForValue().increment(key);
         if (count != null && count == 1) {

@@ -35,11 +35,13 @@ export default defineConfig({
   projects: [
     {
       name: "setup",
+      testDir: "./e2e", // global-setup.ts lives outside ./e2e/tests
       testMatch: /global-setup\.ts/,
       teardown: "teardown",
     },
     {
       name: "teardown",
+      testDir: "./e2e",
       testMatch: /global-teardown\.ts/,
     },
     {

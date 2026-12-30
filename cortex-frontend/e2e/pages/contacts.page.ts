@@ -9,7 +9,7 @@ export class ContactsPage {
 
   constructor(private readonly page: Page) {
     this.searchInput = page.getByPlaceholder(/search/i);
-    this.addButton = page.getByRole("button", { name: /add contact/i });
+    this.addButton = page.getByRole("button", { name: /new contact/i }).first();
     this.table = page.getByRole("table");
     this.rows = page.getByRole("row").filter({ hasNot: page.getByRole("columnheader") });
   }

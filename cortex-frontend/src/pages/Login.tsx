@@ -30,12 +30,16 @@ const FEATURES = [
 export default function Login() {
   const navigate = useNavigate();
   const setAuth = useAuthStore((s) => s.setAuth);
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const isRegister = mode === "register";
 
   const loginMutation = useMutation({
-    mutationFn: authApi.login,
+    mutationFn: () =>
+      isRegister ? authApi.register({ name, email, password }) : authApi.login({ email, password }),
     onSuccess: (data) => {
       setAuth(data);
       navigate("/", { replace: true });
@@ -46,7 +50,7 @@ export default function Login() {
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    loginMutation.mutate({ email, password });
+    loginMutation.mutate();
   }
 
   return (
@@ -111,11 +115,31 @@ export default function Login() {
           </div>
 
           <div className="space-y-2">
-            <h1 className="text-2xl font-semibold tracking-tight">Welcome back</h1>
-            <p className="text-sm text-muted-foreground">Sign in to your workspace to continue.</p>
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {isRegister ? "Create your account" : "Welcome back"}
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              {isRegister
+                ? "New accounts start as a sales rep with an empty pipeline."
+                : "Sign in to your workspace to continue."}
+            </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {isRegister && (
+              <div className="space-y-1.5">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  id="name"
+                  required
+                  maxLength={120}
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -134,7 +158,8 @@ export default function Login() {
                 id="password"
                 type="password"
                 required
-                autoComplete="current-password"
+                minLength={isRegister ? 8 : undefined}
+                autoComplete={isRegister ? "new-password" : "current-password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -147,9 +172,25 @@ export default function Login() {
             )}
 
             <Button type="submit" className="w-full" disabled={loginMutation.isPending}>
-              {loginMutation.isPending ? "Signing in..." : "Sign in"}
+              {isRegister
+                ? loginMutation.isPending ? "Creating account..." : "Create account"
+                : loginMutation.isPending ? "Signing in..." : "Sign in"}
             </Button>
           </form>
+
+          <p className="text-center text-sm text-muted-foreground">
+            {isRegister ? "Already have an account?" : "New here?"}{" "}
+            <button
+              type="button"
+              className="font-medium text-primary underline-offset-4 hover:underline"
+              onClick={() => {
+                setError(null);
+                setMode(isRegister ? "login" : "register");
+              }}
+            >
+              {isRegister ? "Sign in" : "Create an account"}
+            </button>
+          </p>
 
           <div className="rounded-lg border bg-card/60 p-4 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Demo accounts</p>
